@@ -1,0 +1,54 @@
+name: Water Plant Telemetry Forwarder
+version: "1.0.0"
+slug: water_plant_telemetry
+description: Pushes backup water plant sensors from Home Assistant Green to your central dashboard over HTTPS with 4G offline SQLite buffering.
+arch:
+  - aarch64
+  - amd64
+  - armv7
+startup: application
+boot: auto
+homeassistant_api: true
+init: false
+options:
+  server_url: "https://monitor.yourdomain.com"
+  site_api_key: ""
+  heartbeat_seconds: 60
+  min_change_pct: 0.5
+  spike_filter: true
+  entity_map:
+    tank_1_level: "sensor.ultrasonic_tank_1"
+    tank_2_level: "sensor.ultrasonic_tank_2"
+    pump_state: "switch.vsd_pump"
+    pump_power_w: "sensor.vsd_pump_power"
+    pump_energy_kwh: "sensor.vsd_pump_energy"
+    pump_voltage_v: "sensor.vsd_pump_voltage"
+    pump_current_a: "sensor.vsd_pump_current"
+    solenoid_inlet: "switch.solenoid_inlet"
+    solenoid_outlet: "switch.solenoid_outlet"
+    flood_sensor: "binary_sensor.plant_flood"
+    siren_state: "switch.plant_siren"
+    water_flow_lpm: ""
+    water_total_m3: ""
+    pressure_bar: ""
+schema:
+  server_url: url
+  site_api_key: password
+  heartbeat_seconds: int(15,300)
+  min_change_pct: float(0.0,10.0)
+  spike_filter: bool
+  entity_map:
+    tank_1_level: str?
+    tank_2_level: str?
+    pump_state: str?
+    pump_power_w: str?
+    pump_energy_kwh: str?
+    pump_voltage_v: str?
+    pump_current_a: str?
+    solenoid_inlet: str?
+    solenoid_outlet: str?
+    flood_sensor: str?
+    siren_state: str?
+    water_flow_lpm: str?
+    water_total_m3: str?
+    pressure_bar: str?

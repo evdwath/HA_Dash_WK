@@ -1,0 +1,17 @@
+{
+  "name": "Water Plant Monitor",
+  "short_name": "PlantMonitor",
+  "description": "Multi-site backup water plant monitoring, alerts, and reporting.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
