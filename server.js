@@ -3,10 +3,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const next = require('next');
 
-// Load .env.local or .env if present (useful for cPanel & local node server.js runs)
-for (const envFile of ['.env.local', '.env']) {
-  const fullPath = path.join(process.cwd(), envFile);
-  if (fs.existsSync(fullPath)) {
+// Load .env.local or .env from __dirname (or cwd fallback) for cPanel Phusion Passenger & local runs
+const searchRoots = Array.from(new Set([__dirname, process.cwd()]));
+for (const rootDir of searchRoots) {
+  for (const envFile of ['.env.local', '.env']) {
+    const fullPath = path.join(rootDir, envFile);
+    if (!fs.existsSync(fullPath)) continue;
     const lines = fs.readFileSync(fullPath, 'utf8').split(/\r?\n/);
     for (const line of lines) {
       const trimmed = line.trim();
@@ -25,25 +27,41 @@ for (const envFile of ['.env.local', '.env']) {
   }
 }
 
-const dev = process.env.NODE_ENV !== 'production';
+const dev = process.env.NODE_ENV === 'development';
 const hostname = process.env.HOST || '0.0.0.0';
 const port = parseInt(process.env.PORT || '3000', 10);
+const isPassenger = typeof PhusionPassenger !== 'undefined';
 
-const app = next({ dev, hostname, port });
+if (isPassenger) {
+  PhusionPassenger.configure({ autoInstall: false });
+}
+
+const app = next({ dev, dir: __dirname });
 const handle = app.getRequestHandler();
+const preparePromise = app.prepare().catch((err) => {
+  console.error('[server.js] Failed to prepare Next.js app:', err);
+  throw err;
+});
 
-app.prepare().then(() => {
-  const server = http.createServer(async (req, res) => {
-    try {
-      await handle(req, res);
-    } catch (err) {
-      console.error('Error occurred handling', req.url, err);
+const server = http.createServer(async (req, res) => {
+  try {
+    await preparePromise;
+    await handle(req, res);
+  } catch (err) {
+    console.error('[server.js] Error occurred handling', req.url, err);
+    if (!res.headersSent) {
       res.statusCode = 500;
       res.end('Internal server error');
     }
-  });
+  }
+});
 
+if (isPassenger) {
+  server.listen('passenger', () => {
+    console.log('> Water Plant Monitor ready on Phusion Passenger (production=' + !dev + ')');
+  });
+} else {
   server.listen(port, hostname, () => {
     console.log(`> Water Plant Monitor ready on http://${hostname}:${port} (dev=${dev})`);
   });
-});
+}

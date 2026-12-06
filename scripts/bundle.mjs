@@ -145,7 +145,7 @@ async function main() {
       'server.js',
       'package.json',
       'package-lock.json',
-      'next.config.ts',
+      'next.config.mjs',
       'tsconfig.json',
       'tailwind.config.ts',
       'postcss.config.mjs',

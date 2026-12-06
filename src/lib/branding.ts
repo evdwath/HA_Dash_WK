@@ -14,9 +14,13 @@ const DEFAULT_BRANDING: Omit<BrandingRow, 'id' | 'updated_at'> = {
 };
 
 export async function getBranding(): Promise<BrandingRow> {
-  const db = getDb();
-  const row = await db.queryOne<BrandingRow>(`SELECT * FROM branding_settings LIMIT 1`);
-  if (row) return row;
+  try {
+    const db = getDb();
+    const row = await db.queryOne<BrandingRow>(`SELECT * FROM branding_settings LIMIT 1`);
+    if (row) return row;
+  } catch (err) {
+    console.error('[getBranding] Falling back to default branding:', err);
+  }
   return {
     id: 'default',
     ...DEFAULT_BRANDING,
