@@ -1,8 +1,5 @@
-'use client';
-
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bell,
@@ -31,9 +28,16 @@ export default function AppShell({
   lastUpdatedAt,
   children,
 }: AppShellProps) {
-  const pathname = usePathname();
-  const router = useRouter();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const accent = /^#[0-9a-f]{6}$/i.test(branding.accent_color || '') ? branding.accent_color : '#0284c7';
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--brand-accent', accent);
+    document.title = `${branding.company_name} — Water Plant Telemetry`;
+  }, [accent, branding.company_name]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
@@ -43,18 +47,15 @@ export default function AppShell({
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/login');
-    router.refresh();
+    navigate('/login', { replace: true });
   }
 
   const navItems = [
-    { href: '/', label: 'Fleet Overview', icon: LayoutDashboard },
-    { href: '/alarms', label: 'Alarms & Push', icon: Bell, badge: activeAlarmsCount },
-    { href: '/reports', label: 'Reports & Export', icon: FileSpreadsheet },
-    ...(user.role === 'admin' ? [{ href: '/admin', label: 'Admin Console', icon: Settings }] : []),
+    { to: '/', label: 'Fleet Overview', icon: LayoutDashboard },
+    { to: '/alarms', label: 'Alarms & Push', icon: Bell, badge: activeAlarmsCount },
+    { to: '/reports', label: 'Reports & Export', icon: FileSpreadsheet },
+    ...(user.role === 'admin' ? [{ to: '/admin', label: 'Admin Console', icon: Settings }] : []),
   ];
-
-  const accent = branding.accent_color || '#0284c7';
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
@@ -95,7 +96,7 @@ export default function AppShell({
         <div className="flex flex-col flex-1 min-h-0 w-64 bg-slate-900">
           {/* Brand */}
           <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800">
-            <Link href="/" className="flex items-center gap-3 min-w-0" onClick={() => setMobileOpen(false)}>
+            <Link to="/" className="flex items-center gap-3 min-w-0" onClick={() => setMobileOpen(false)}>
               {branding.logo_data_url ? (
                 <img
                   src={branding.logo_data_url}
@@ -128,14 +129,14 @@ export default function AppShell({
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
-                item.href === '/'
+                item.to === '/'
                   ? pathname === '/' || pathname.startsWith('/sites/')
-                  : pathname.startsWith(item.href);
+                  : pathname.startsWith(item.to);
 
               return (
                 <Link
-                  key={item.href}
-                  href={item.href}
+                  key={item.to}
+                  to={item.to}
                   onClick={() => setMobileOpen(false)}
                   className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                     isActive

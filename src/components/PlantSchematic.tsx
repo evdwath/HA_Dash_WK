@@ -1,5 +1,3 @@
-'use client';
-
 import type { SensorItem } from '@/types/dashboard';
 
 interface PlantSchematicProps {

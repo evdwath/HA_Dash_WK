@@ -7,10 +7,13 @@ const archiver = require('archiver');
 
 const ROOT = process.cwd();
 const DIST_DIR = path.join(ROOT, 'dist');
+const WEB_DIST_DIR = path.join(ROOT, 'web-dist');
+const PHP_APP_DIR = path.join(ROOT, 'php-app');
 
 const UPLOAD_FIRST_README = `========================================================================
-WATER PLANT MONITOR — CPANEL LINUX WEBSERVER DEPLOYMENT CHECKLIST
+WATER PLANT MONITOR — CPANEL PHP + MARIADB DEPLOYMENT CHECKLIST
 ========================================================================
+(Zero Node.js, zero SSH, and zero Composer required!)
 
 1. PREPARE MARIADB DATABASE IN CPANEL
    - Open cPanel -> Manage My Databases (MySQL Databases).
@@ -18,37 +21,32 @@ WATER PLANT MONITOR — CPANEL LINUX WEBSERVER DEPLOYMENT CHECKLIST
    - Open cPanel -> phpMyAdmin, select your new database, click Import, and upload:
        mariadb-schema-phpmyadmin.sql
 
-2. UPLOAD & EXTRACT APPLICATION FILES
-   - Upload cpanel-webserver-upload.zip into your app directory
-     (e.g. /home/cpaneluser/waterplant-app) via cPanel File Manager and Extract it.
-   - Note: This zip already includes the pre-built .next/ production bundle so
-     shared hosting does not need to run "next build".
+2. UPLOAD & EXTRACT INTO YOUR WEBSITE FOLDER
+   - In cPanel -> File Manager, open your domain's document root
+     (e.g. /home/cpaneluser/waterkloof.xsight.co.za/).
+   - Delete any leftover Node.js files (server.js, .next/, next.config.*, etc.)
+     but KEEP your .env file if you already filled it in!
+   - Upload cpanel-webserver-upload.zip and click Extract.
+   - Confirm .htaccess, api.php, index.html, assets/, and backend/ sit directly
+     inside your domain's document root.
 
-3. CREATE .env FILE
-   - Copy .env.example to .env in /home/cpaneluser/waterplant-app/.env
-   - Set DB_DRIVER=mariadb and enter your DB_HOST, DB_NAME, DB_USER, DB_PASSWORD.
-   - Set APP_URL=https://monitor.yourdomain.com
-   - Set strong random values for SESSION_SECRET and CRON_SECRET.
-   - Generate Web Push VAPID keys locally once with:
-       npx web-push generate-vapid-keys --json
-     and paste VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY into .env.
+3. VERIFY YOUR .env FILE
+   - Enable "Show Hidden Files (dotfiles)" in File Manager Settings.
+   - Ensure .env exists in your domain's document root (copy .env.example if needed)
+     with your MariaDB credentials (DB_HOST=127.0.0.1, DB_PORT=3306, DB_NAME,
+     DB_USER, DB_PASSWORD), APP_URL, SESSION_SECRET, CRON_SECRET, and VAPID keys.
+   - Direct browser requests to .env, backend/, and *.sql are blocked by .htaccess.
 
-4. CONFIGURE CPANEL NODE.JS APP
-   - Open cPanel -> Setup Node.js App -> Create Application:
-       * Node.js version : 20.x or 22.x
-       * Application mode: Production
-       * Application root: waterplant-app
-       * Application URL : monitor.yourdomain.com (enable AutoSSL / HTTPS)
-       * Startup file    : server.js
-   - Click "Run NPM Install" (installs production dependencies).
-   - Run "npm run db:seed" once via cPanel Terminal / SSH to create the
-     initial Admin account (admin@waterplant.local / Admin123!).
-     Change this password immediately after first login!
-   - Click "Restart" on the Node.js App.
+4. TEST HEALTH & COMPLETE FIRST-TIME BROWSER SETUP
+   - Visit https://YOUR_DOMAIN/api/health
+     You should see: {"ok":true,"driver":"php-mariadb",...}
+   - Visit https://YOUR_DOMAIN/
+     You will automatically see the First-Time System Setup screen where you
+     create your Admin login, company name, and Site #1 (and get your HA API Key).
 
 5. ADD 1-MINUTE WATCHDOG CRON JOB
    - Open cPanel -> Cron Jobs -> Once Per Minute (* * * * *):
-     curl -fsS -H "Authorization: Bearer YOUR_CRON_SECRET" https://monitor.yourdomain.com/api/cron/tick > /dev/null
+     curl -fsS -H "Authorization: Bearer YOUR_CRON_SECRET" https://YOUR_DOMAIN/api/cron/tick > /dev/null
 
 Full instructions are in docs/CPANEL_DEPLOYMENT.md
 `;
@@ -57,34 +55,25 @@ const INSTALL_ON_HA_GREEN = `===================================================
 WATER PLANT TELEMETRY FORWARDER — HOME ASSISTANT GREEN INSTALL GUIDE
 ========================================================================
 
-1. COPY ADD-ON FOLDER TO HOME ASSISTANT GREEN
+OPTION A: GITHUB ADD-ON REPOSITORY (EASIEST IN HA GUI)
+   - In Home Assistant: Settings -> Apps -> App Store -> 3 dots -> Repositories
+   - Paste: https://github.com/evdwath/HA_Dash_WK
+   - Refresh and install "Water Plant Telemetry Forwarder".
+
+OPTION B: LOCAL ADD-ON FOLDER (SAMBA / STUDIO CODE SERVER)
    - Extract this zip file on your computer.
    - Copy the "water_plant_telemetry" folder to /addons/ on your HA Green:
        * Via Windows Samba share: \\\\homeassistant\\addons\\water_plant_telemetry
-       * Via SSH / SFTP: /addons/water_plant_telemetry
+       * Via Studio Code Server / SSH: /addons/water_plant_telemetry
      (Confirm config.yaml sits directly inside /addons/water_plant_telemetry/config.yaml)
+   - In Home Assistant UI: Settings -> Apps -> App Store -> 3 dots -> Check for updates.
+   - Install "Water Plant Telemetry Forwarder" under Local add-ons.
 
-2. INSTALL THE LOCAL ADD-ON
-   - In Home Assistant UI, go to: Settings -> Add-ons -> Add-on Store.
-   - Click the three dots (top right) -> Check for updates (or Reload).
-   - Under "Local add-ons", select "Water Plant Telemetry Forwarder".
-   - Click Install (first build takes ~1-2 minutes).
-
-3. CONFIGURE & START
+CONFIGURE & START:
    - In your Web Dashboard, open Admin Console -> Sites & Sensors.
    - Click "HA Green Add-on YAML" on your site to copy your server_url and site_api_key.
-   - Paste into the Add-on Configuration tab, map your HA entity IDs
-     (2x ultrasonic sensors, VSD pump switch/power/energy/voltage/current,
-      inlet/outlet solenoids, flood sensor, siren, and optional water/pressure meters).
-   - Click Save, enable "Start on boot" and "Watchdog", then click Start.
-
-4. PROTECT HA GREEN eMMC FLASH (RECOMMENDED)
-   - In HA /config/configuration.yaml, limit local recorder retention since
-     your webserver stores long-term history:
-       recorder:
-         purge_keep_days: 10
-         commit_interval: 30
-   - Also install the official Tailscale add-on for private remote maintenance.
+   - Paste into the App's Configuration tab, map your HA entity IDs, click Save,
+     enable "Start on boot" and "Watchdog", then click Start.
 `;
 
 function createZip(outPath, buildFn) {
@@ -116,7 +105,12 @@ function addDirectoryFiltered(archive, srcDir, destPrefix, shouldExclude) {
     if (entry.isDirectory()) {
       addDirectoryFiltered(archive, fullPath, relZipPath, shouldExclude);
     } else if (entry.isFile()) {
-      archive.file(fullPath, { name: relZipPath });
+      if (entry.name.endsWith('.php') || entry.name === '.htaccess') {
+        const lf = fs.readFileSync(fullPath, 'utf8').replace(/\r\n/g, '\n');
+        archive.append(Buffer.from(lf, 'utf8'), { name: relZipPath });
+      } else {
+        archive.file(fullPath, { name: relZipPath });
+      }
     }
   }
 }
@@ -127,9 +121,9 @@ function appendLfFile(archive, srcPath, zipName, mode) {
 }
 
 async function main() {
-  const nextBuildId = path.join(ROOT, '.next', 'BUILD_ID');
-  if (!fs.existsSync(nextBuildId)) {
-    throw new Error('Missing .next/BUILD_ID. Run "npm.cmd run build" before bundling.');
+  const builtIndex = path.join(WEB_DIST_DIR, 'index.html');
+  if (!fs.existsSync(builtIndex)) {
+    throw new Error('Missing web-dist/index.html. Run "npm.cmd run build" before bundling.');
   }
 
   fs.mkdirSync(DIST_DIR, { recursive: true });
@@ -138,42 +132,19 @@ async function main() {
   const sqlDist = path.join(DIST_DIR, 'mariadb-schema-phpmyadmin.sql');
   fs.copyFileSync(sqlSrc, sqlDist);
 
-  // 1. Webserver upload ZIP
+  // 1. Pure PHP + Static SPA cPanel Upload ZIP
   const webZipPath = path.join(DIST_DIR, 'cpanel-webserver-upload.zip');
   const webBytes = await createZip(webZipPath, (archive) => {
-    const rootFiles = [
-      'server.js',
-      'package.json',
-      'package-lock.json',
-      'next.config.mjs',
-      'tsconfig.json',
-      'tailwind.config.ts',
-      'postcss.config.mjs',
-      '.env.example',
-    ];
-    for (const file of rootFiles) {
-      const fp = path.join(ROOT, file);
-      if (fs.existsSync(fp)) {
-        archive.file(fp, { name: file });
-      }
-    }
+    // Built React SPA (index.html, assets/*, icon.svg, manifest.json, sw.js)
+    addDirectoryFiltered(archive, WEB_DIST_DIR, '', () => false);
 
-    // Pre-built .next (excluding cache & trace)
-    addDirectoryFiltered(archive, path.join(ROOT, '.next'), '.next', (zipPath) => {
-      return zipPath.startsWith('.next/cache') || zipPath === '.next/trace';
-    });
+    // PHP Backend + Apache .htaccess + api.php
+    addDirectoryFiltered(archive, PHP_APP_DIR, '', () => false);
 
-    // Source, public assets, DB migrations, docs
-    addDirectoryFiltered(archive, path.join(ROOT, 'src'), 'src', () => false);
-    addDirectoryFiltered(archive, path.join(ROOT, 'public'), 'public', () => false);
-    addDirectoryFiltered(archive, path.join(ROOT, 'db'), 'db', () => false);
-    addDirectoryFiltered(archive, path.join(ROOT, 'docs'), 'docs', () => false);
-    addDirectoryFiltered(archive, path.join(ROOT, 'scripts'), 'scripts', (zipPath) => {
-      return zipPath === 'scripts/verify-e2e.mjs' || zipPath === 'scripts/bundle.mjs';
-    });
-
-    // Convenience files at root
+    // Example env + docs + schema
+    archive.file(path.join(ROOT, '.env.example'), { name: '.env.example' });
     archive.file(sqlSrc, { name: 'mariadb-schema-phpmyadmin.sql' });
+    addDirectoryFiltered(archive, path.join(ROOT, 'docs'), 'docs', () => false);
     archive.append(Buffer.from(UPLOAD_FIRST_README.replace(/\r\n/g, '\n'), 'utf8'), {
       name: 'UPLOAD_FIRST_README.txt',
     });
@@ -181,15 +152,14 @@ async function main() {
 
   // 2. HA Green Add-on ZIP
   const haZipPath = path.join(DIST_DIR, 'ha-green-addon.zip');
-  const haBase = ROOT;
   const haBytes = await createZip(haZipPath, (archive) => {
-    appendLfFile(archive, path.join(haBase, 'repository.yaml'), 'repository.yaml');
-    appendLfFile(archive, path.join(haBase, 'water_plant_telemetry', 'config.yaml'), 'water_plant_telemetry/config.yaml');
-    appendLfFile(archive, path.join(haBase, 'water_plant_telemetry', 'build.yaml'), 'water_plant_telemetry/build.yaml');
-    appendLfFile(archive, path.join(haBase, 'water_plant_telemetry', 'Dockerfile'), 'water_plant_telemetry/Dockerfile');
-    appendLfFile(archive, path.join(haBase, 'water_plant_telemetry', 'run.sh'), 'water_plant_telemetry/run.sh', 0o755);
-    appendLfFile(archive, path.join(haBase, 'water_plant_telemetry', 'app', 'main.py'), 'water_plant_telemetry/app/main.py');
-    appendLfFile(archive, path.join(haBase, 'water_plant_telemetry', 'README.md'), 'water_plant_telemetry/README.md');
+    appendLfFile(archive, path.join(ROOT, 'repository.yaml'), 'repository.yaml');
+    appendLfFile(archive, path.join(ROOT, 'water_plant_telemetry', 'config.yaml'), 'water_plant_telemetry/config.yaml');
+    appendLfFile(archive, path.join(ROOT, 'water_plant_telemetry', 'build.yaml'), 'water_plant_telemetry/build.yaml');
+    appendLfFile(archive, path.join(ROOT, 'water_plant_telemetry', 'Dockerfile'), 'water_plant_telemetry/Dockerfile');
+    appendLfFile(archive, path.join(ROOT, 'water_plant_telemetry', 'run.sh'), 'water_plant_telemetry/run.sh', 0o755);
+    appendLfFile(archive, path.join(ROOT, 'water_plant_telemetry', 'app', 'main.py'), 'water_plant_telemetry/app/main.py');
+    appendLfFile(archive, path.join(ROOT, 'water_plant_telemetry', 'README.md'), 'water_plant_telemetry/README.md');
     archive.append(Buffer.from(INSTALL_ON_HA_GREEN.replace(/\r\n/g, '\n'), 'utf8'), {
       name: 'INSTALL_ON_HA_GREEN.txt',
     });
@@ -197,7 +167,7 @@ async function main() {
 
   const sqlBytes = fs.statSync(sqlDist).size;
   console.log('\nBundles created successfully:');
-  console.log(` - ${webZipPath} (${(webBytes / (1024 * 1024)).toFixed(2)} MB)`);
+  console.log(` - ${webZipPath} (${(webBytes / 1024).toFixed(1)} KB)`);
   console.log(` - ${haZipPath} (${(haBytes / 1024).toFixed(1)} KB)`);
   console.log(` - ${sqlDist} (${(sqlBytes / 1024).toFixed(1)} KB)\n`);
 }

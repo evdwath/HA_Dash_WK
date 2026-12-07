@@ -1,5 +1,5 @@
 node_modules/
-.next/
+web-dist/
 dist/
 .env
 .env.local
@@ -8,4 +8,5 @@ data/
 *.sqlite-wal
 *.sqlite-shm
 *.log
+*.tsbuildinfo
 .DS_Store

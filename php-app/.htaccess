@@ -1,0 +1,24 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Preserve Authorization header for Bearer tokens on Apache CGI / PHP-FPM
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # Block direct web access to secrets, internal PHP backend, SQL dumps, and docs
+  RewriteRule ^\.env - [F,L]
+  RewriteRule ^backend(/.*)?$ - [F,L]
+  RewriteRule ^(.*\.sql|UPLOAD_FIRST_README\.txt|.*\.md)$ - [F,L]
+
+  # Route all /api/* requests to PHP front controller
+  RewriteRule ^api(/.*)?$ api.php [QSA,L]
+
+  # Serve existing static files directly (index.html, assets/*, sw.js, icon.svg)
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # SPA fallback for React Router routes (/login, /sites/..., /alarms, /reports, /admin)
+  RewriteRule ^ index.html [L]
+</IfModule>
