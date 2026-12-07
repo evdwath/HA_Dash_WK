@@ -92,7 +92,7 @@ export default function PlantSchematic({ sensors, hiddenSensorKeys }: PlantSchem
           <path d="M 240 135 L 240 185 M 240 60 L 240 135" stroke="#94a3b8" strokeWidth="6" fill="none" />
 
           {/* Supply Label */}
-          <text x="18" y="118" className="fill-slate-500 text-[11px] font-medium">
+          <text x="16" y="96" className="fill-slate-500 text-[11px] font-medium">
             MUNICIPAL / SUPPLY
           </text>
 
@@ -288,7 +288,7 @@ export default function PlantSchematic({ sensors, hiddenSensorKeys }: PlantSchem
           )}
 
           {/* Building Supply Arrow */}
-          <text x="855" y="120" textAnchor="end" className="fill-slate-500 text-[11px] font-medium">
+          <text x="862" y="84" textAnchor="end" className="fill-slate-500 text-[11px] font-medium">
             TO BUILDING →
           </text>
         </svg>

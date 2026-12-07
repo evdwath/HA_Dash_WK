@@ -131,23 +131,30 @@ function process_ingest_batch(string $rawApiKey, array $readings): ?array {
             $sid = (string)$sensor['id'];
             if (!isset($recentCache[$sid])) {
                 $rows = db_query(
-                    'SELECT value_num FROM sensor_readings
+                    'SELECT value_num, raw_value_num FROM sensor_readings
                      WHERE site_id = ? AND sensor_id = ? AND value_num IS NOT NULL
                      ORDER BY recorded_at DESC LIMIT 5',
                     [$site['id'], $sid]
                 );
-                $recentCache[$sid] = array_map(static fn(array $r): float => (float)$r['value_num'], $rows);
+                $recentCache[$sid] = [
+                    'vals' => array_map(static fn(array $r): float => (float)$r['value_num'], $rows),
+                    'prev_raw' => count($rows) > 0 && $rows[0]['raw_value_num'] !== null ? (float)$rows[0]['raw_value_num'] : null,
+                ];
             }
-            if (count($recentCache[$sid]) >= 3) {
-                $med = calc_median($recentCache[$sid]);
-                if (abs($rawNum - $med) > 25.0) {
+            $vals = $recentCache[$sid]['vals'];
+            $prevRaw = $recentCache[$sid]['prev_raw'];
+            if (count($vals) >= 3) {
+                $med = calc_median($vals);
+                $isSingleSpike = $prevRaw === null || abs($rawNum - $prevRaw) > 10.0;
+                if (abs($rawNum - $med) > 25.0 && $isSingleSpike) {
                     $filteredNum = round($med, 2);
                     $spikesFiltered++;
                 }
             }
-            array_unshift($recentCache[$sid], $filteredNum);
-            if (count($recentCache[$sid]) > 5) {
-                array_pop($recentCache[$sid]);
+            $recentCache[$sid]['prev_raw'] = $rawNum;
+            array_unshift($recentCache[$sid]['vals'], $filteredNum);
+            if (count($recentCache[$sid]['vals']) > 5) {
+                array_pop($recentCache[$sid]['vals']);
             }
         }
 

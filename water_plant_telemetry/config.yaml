@@ -1,5 +1,5 @@
 name: Water Plant Telemetry Forwarder
-version: "1.0.1"
+version: "1.0.2"
 slug: water_plant_telemetry
 description: Pushes backup water plant sensors from Home Assistant Green to your central dashboard over HTTPS with 4G offline SQLite buffering.
 arch:

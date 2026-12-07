@@ -117,6 +117,7 @@ class TelemetryForwarder:
         }
         self.last_sent: Dict[str, Union[float, bool]] = {}
         self.recent_numeric: Dict[str, deque] = {}
+        self.last_raw: Dict[str, float] = {}
         self.buffer = LocalBuffer(BUFFER_DB_PATH)
 
     def should_enqueue(self, sensor_key: str, val: Union[float, bool]) -> bool:
@@ -136,27 +137,52 @@ class TelemetryForwarder:
         if "tank_" not in sensor_key:
             return val
         hist = self.recent_numeric.setdefault(sensor_key, deque(maxlen=5))
+        prev_raw = self.last_raw.get(sensor_key)
         filtered = val
         if len(hist) >= 3:
             med = statistics.median(hist)
-            if abs(val - med) > 25.0:
+            is_single_spike = prev_raw is None or abs(val - prev_raw) > 10.0
+            if abs(val - med) > 25.0 and is_single_spike:
                 log.warning("Filtered ultrasonic spike on %s: raw=%s median=%s", sensor_key, val, med)
                 filtered = round(med, 2)
+        self.last_raw[sensor_key] = val
         hist.append(filtered)
         return filtered
 
-    def handle_state(self, entity_id: str, raw_state: Optional[str], force: bool = False) -> None:
+    def normalize_units(
+        self, sensor_key: str, val: Union[float, bool], attributes: Optional[Dict[str, Any]]
+    ) -> Union[float, bool]:
+        if isinstance(val, bool) or not attributes:
+            return val
+        unit = str(attributes.get("unit_of_measurement") or "").strip().lower()
+        if sensor_key == "pump_current_a" and unit == "ma":
+            return round(val / 1000.0, 2)
+        if sensor_key == "pump_power_w" and unit == "kw":
+            return round(val * 1000.0, 1)
+        if sensor_key == "pump_energy_kwh" and unit == "wh":
+            return round(val / 1000.0, 3)
+        return val
+
+    def handle_state(
+        self,
+        entity_id: str,
+        raw_state: Optional[str],
+        attributes: Optional[Dict[str, Any]] = None,
+        force: bool = False,
+    ) -> bool:
         sensor_key = self.entity_to_key.get(entity_id)
         if not sensor_key:
-            return
+            return False
         parsed = parse_ha_state(raw_state)
         if parsed is None:
-            return
-        cleaned = self.apply_spike_filter(sensor_key, parsed)
+            return False
+        normalized = self.normalize_units(sensor_key, parsed, attributes)
+        cleaned = self.apply_spike_filter(sensor_key, normalized)
         if force or self.should_enqueue(sensor_key, cleaned):
             now_ms = int(time.time() * 1000)
             self.buffer.enqueue(sensor_key, cleaned, now_ms)
             self.last_sent[sensor_key] = cleaned
+        return True
 
     async def flush_loop(self) -> None:
         backoff = 2
@@ -227,20 +253,40 @@ class TelemetryForwarder:
                     # Fetch initial states
                     await ws.send(json.dumps({"id": 1, "type": "get_states"}))
                     states_res = json.loads(await ws.recv())
+                    matched_entities = set()
                     for st in states_res.get("result", []):
-                        self.handle_state(st.get("entity_id", ""), st.get("state"), force=True)
+                        eid = st.get("entity_id", "")
+                        if self.handle_state(eid, st.get("state"), st.get("attributes"), force=True):
+                            matched_entities.add(eid)
+
+                    missing = [
+                        f"{k}={eid}"
+                        for eid, k in self.entity_to_key.items()
+                        if eid not in matched_entities
+                    ]
+                    if missing:
+                        log.warning("Mapped entities not ready or not found in HA: %s", ", ".join(missing))
 
                     # Subscribe to live state changes
                     await ws.send(json.dumps({"id": 2, "type": "subscribe_events", "event_type": "state_changed"}))
-                    log.info("Subscribed to Home Assistant state_changed events (%d entities).", len(self.entity_to_key))
+                    log.info(
+                        "Subscribed to Home Assistant state_changed events (%d/%d entities matched).",
+                        len(matched_entities),
+                        len(self.entity_to_key),
+                    )
 
                     async for raw_msg in ws:
                         msg = json.loads(raw_msg)
                         if msg.get("type") == "event":
                             data = msg.get("event", {}).get("data", {})
                             entity_id = data.get("entity_id", "")
-                            new_state = (data.get("new_state") or {}).get("state")
-                            self.handle_state(entity_id, new_state, force=False)
+                            new_state_obj = data.get("new_state") or {}
+                            self.handle_state(
+                                entity_id,
+                                new_state_obj.get("state"),
+                                new_state_obj.get("attributes"),
+                                force=False,
+                            )
             except Exception as exc:
                 log.warning("HA WebSocket disconnected (%s); retrying in 5s...", exc)
                 await asyncio.sleep(5)
