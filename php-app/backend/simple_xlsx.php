@@ -181,14 +181,14 @@ function generate_csv_report(array $history): string {
     foreach ($history as $s) {
         $header[] = $s['unit'] !== '' ? "{$s['sensor_key']} ({$s['unit']})" : $s['sensor_key'];
     }
-    fputcsv($fp, $header);
+    fputcsv($fp, $header, ',', '"', '');
 
     foreach ($sortedTs as $ts) {
         $row = [gmdate('Y-m-d H:i:s', (int)floor(((int)$ts) / 1000))];
         foreach ($history as $s) {
             $row[] = $lookup[(string)$s['sensor_id']][$ts] ?? '';
         }
-        fputcsv($fp, $row);
+        fputcsv($fp, $row, ',', '"', '');
     }
 
     rewind($fp);

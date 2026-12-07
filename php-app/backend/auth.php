@@ -89,7 +89,7 @@ function clear_session_cookie(): void {
     ]);
 }
 
-function get_current_user(): ?array {
+function wp_get_current_user(): ?array {
     $rawToken = $_COOKIE[SESSION_COOKIE_NAME] ?? '';
     if (!is_string($rawToken) || $rawToken === '') {
         return null;
@@ -127,7 +127,7 @@ function is_setup_needed(): bool {
 }
 
 function require_auth(): array {
-    $user = get_current_user();
+    $user = wp_get_current_user();
     if ($user === null) {
         json_error('Unauthorized', 401);
     }

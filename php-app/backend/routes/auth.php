@@ -23,7 +23,7 @@ function handle_auth_routes(string $method, string $path): never {
     }
 
     if ($path === '/api/auth/me' && $method === 'GET') {
-        $user = get_current_user();
+        $user = wp_get_current_user();
         $branding = get_branding();
         $needsSetup = $user === null ? is_setup_needed() : false;
         json_response([

@@ -153,8 +153,6 @@ class SimplePdf {
             ob_start();
             imagejpeg($bg, null, 88);
             $jpg = ob_get_clean();
-            imagedestroy($img);
-            imagedestroy($bg);
             if (!is_string($jpg) || $jpg === '') return false;
             $this->logoInfo = ['data' => $jpg, 'w' => $w, 'h' => $h];
             return true;

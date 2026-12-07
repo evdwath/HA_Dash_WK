@@ -105,6 +105,41 @@ function checkRequirePaths(code, filePath) {
   }
 }
 
+const PHP_BUILTINS = new Set([
+  'get_current_user',
+  'header',
+  'hash',
+  'mail',
+  'date',
+  'time',
+  'file',
+  'readfile',
+  'basename',
+  'dirname',
+  'strpos',
+  'substr',
+  'strlen',
+  'explode',
+  'implode',
+  'json_encode',
+  'json_decode',
+]);
+
+const declaredFunctions = new Map();
+
+function checkGlobalFunctions(code, filePath) {
+  for (const m of code.matchAll(/^\s*function\s+([a-zA-Z0-9_]+)\s*\(/gm)) {
+    const fnName = m[1].toLowerCase();
+    if (PHP_BUILTINS.has(fnName)) {
+      throw new Error(`Global function '${m[1]}' in ${filePath} collides with PHP built-in function`);
+    }
+    if (declaredFunctions.has(fnName)) {
+      throw new Error(`Duplicate global function '${m[1]}' in ${filePath} (already in ${declaredFunctions.get(fnName)})`);
+    }
+    declaredFunctions.set(fnName, filePath);
+  }
+}
+
 const files = walkPhp(PHP_ROOT);
 if (files.length === 0) {
   throw new Error('No PHP files found under php-app/');
@@ -117,6 +152,7 @@ for (const fp of files) {
   }
   checkBalancedDelimiters(content, fp);
   checkRequirePaths(content, fp);
+  checkGlobalFunctions(content, fp);
 }
 
-console.log(`[lint:php] Verified ${files.length} PHP files (balanced delimiters & require_once paths OK).`);
+console.log(`[lint:php] Verified ${files.length} PHP files (balanced delimiters, require_once paths & ${declaredFunctions.size} unique functions OK).`);

@@ -24,8 +24,6 @@ function get_vapid_public_key(): ?string {
 function build_p256_pkcs8_pem(string $rawPriv32, string $rawPub65): string {
     // SEC1 ECPrivateKey wrapping raw 32-byte private key + 65-byte uncompressed public key for prime256v1
     $oid = "\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07"; // 1.2.840.10045.3.1.7 (prime256v1)
-    $sec1 = "\x30" . chr(7 + strlen($rawPriv32) + 2 + strlen($oid) + 4 + strlen($rawPub65));
-    // Simpler: construct DER with exact length helpers
     $derLen = static function (string $s): string {
         $l = strlen($s);
         if ($l < 128) return chr($l);
@@ -158,7 +156,6 @@ function send_single_web_push(array $sub, array $payload): int {
     ]);
     curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
     return $status;
 }
 

@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+ini_set('display_errors', '0');
+error_reporting(E_ALL & ~E_DEPRECATED);
+
 require_once __DIR__ . '/backend/env.php';
 require_once __DIR__ . '/backend/db.php';
 require_once __DIR__ . '/backend/auth.php';
@@ -103,7 +106,7 @@ try {
 
         $authorized = ($expectedSecret !== '' && ($bearer === $expectedSecret || $querySecret === $expectedSecret));
         if (!$authorized) {
-            $u = get_current_user();
+            $u = wp_get_current_user();
             if ($u !== null && $u['role'] === 'admin') {
                 $authorized = true;
             }
