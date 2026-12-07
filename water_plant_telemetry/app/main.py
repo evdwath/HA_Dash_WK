@@ -21,7 +21,17 @@ log = logging.getLogger("water_plant_telemetry")
 OPTIONS_PATH = "/data/options.json"
 BUFFER_DB_PATH = "/data/buffer.db"
 SUPERVISOR_WS_URL = os.environ.get("HA_WS_URL", "ws://supervisor/core/websocket")
-SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
+
+
+def get_supervisor_token() -> str:
+    token = (os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HASSIO_TOKEN") or "").strip()
+    if token:
+        return token
+    s6_token_file = "/run/s6/container_environment/SUPERVISOR_TOKEN"
+    if os.path.isfile(s6_token_file):
+        with open(s6_token_file, "r", encoding="utf-8") as f:
+            token = f.read().strip()
+    return token
 
 
 def load_options() -> Dict[str, Any]:
@@ -201,10 +211,15 @@ class TelemetryForwarder:
     async def ha_websocket_loop(self) -> None:
         while True:
             try:
+                token = get_supervisor_token()
+                if not token:
+                    log.error("SUPERVISOR_TOKEN is missing from environment and s6 container_environment.")
+                    await asyncio.sleep(10)
+                    continue
                 async with websockets.connect(SUPERVISOR_WS_URL, max_size=4 * 1024 * 1024) as ws:
                     auth_req = json.loads(await ws.recv())
                     if auth_req.get("type") == "auth_required":
-                        await ws.send(json.dumps({"type": "auth", "access_token": SUPERVISOR_TOKEN}))
+                        await ws.send(json.dumps({"type": "auth", "access_token": token}))
                         auth_res = json.loads(await ws.recv())
                         if auth_res.get("type") != "auth_ok":
                             raise RuntimeError(f"HA auth failed: {auth_res}")

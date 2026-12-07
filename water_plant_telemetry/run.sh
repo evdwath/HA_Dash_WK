@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/usr/bin/with-contenv sh
 set -eu
 
 echo "[water-plant-telemetry] Starting Home Assistant Green Telemetry Forwarder..."
