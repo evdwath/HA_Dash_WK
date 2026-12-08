@@ -126,7 +126,13 @@ function handle_dashboard_routes(string $method, string $path): never {
         $now = now_ms();
         $range = (string)($_GET['range'] ?? '24h');
         $rangeMs = $range === '7d' ? 7 * 86400000 : ($range === '30d' ? 30 * 86400000 : 86400000);
-        $kpis = compute_site_kpis($siteId, $visibleSensors, $now - $rangeMs, $now);
+        $from = $now - $rangeMs;
+        $to = $now;
+        if (isset($_GET['from'], $_GET['to']) && (int)$_GET['to'] > (int)$_GET['from']) {
+            $from = (int)$_GET['from'];
+            $to = (int)$_GET['to'];
+        }
+        $kpis = compute_site_kpis($siteId, $visibleSensors, $from, $to);
 
         json_response([
             'site' => $site,

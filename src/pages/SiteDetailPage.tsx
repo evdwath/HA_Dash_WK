@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, FileSpreadsheet } from 'lucide-react';
+import { ArrowLeft, Calendar, Eye, EyeOff, FileSpreadsheet } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import HistoryChart, { type ChartSeriesItem } from '@/components/HistoryChart';
 import PlantSchematic from '@/components/PlantSchematic';
@@ -22,6 +22,12 @@ interface SiteDetailKpis {
   avg_pressure_bar: number | null;
 }
 
+function toLocalDateTimeInput(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function SiteDetailPage() {
   const { id: siteId } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -32,7 +38,11 @@ export default function SiteDetailPage() {
   const [sensors, setSensors] = useState<SensorItem[]>([]);
   const [kpis, setKpis] = useState<SiteDetailKpis | null>(null);
   const [recentAlarms, setRecentAlarms] = useState<AlarmItem[]>([]);
-  const [range, setRange] = useState<'24h' | '7d' | '30d'>('24h');
+  const [range, setRange] = useState<'24h' | '7d' | '30d' | 'custom'>('24h');
+  const [customFrom, setCustomFrom] = useState(() => toLocalDateTimeInput(Date.now() - 24 * 3600000));
+  const [customTo, setCustomTo] = useState(() => toLocalDateTimeInput(Date.now()));
+  const [appliedCustomRange, setAppliedCustomRange] = useState<{ from: number; to: number } | null>(null);
+  const [customError, setCustomError] = useState('');
   const [interval, setIntervalOpt] = useState<'raw' | '5m' | '1h' | '1d'>('5m');
   const [historySeries, setHistorySeries] = useState<ChartSeriesItem[]>([]);
   const [hiddenSensorKeys, setHiddenSensorKeys] = useState<Set<string>>(new Set());
@@ -41,7 +51,11 @@ export default function SiteDetailPage() {
 
   const loadSite = useCallback(async () => {
     if (!siteId) return;
-    const res = await fetch(`/api/sites/${siteId}?range=${range}`, { cache: 'no-store' });
+    let url = `/api/sites/${siteId}?range=${range === 'custom' ? '24h' : range}`;
+    if (range === 'custom' && appliedCustomRange) {
+      url += `&from=${appliedCustomRange.from}&to=${appliedCustomRange.to}`;
+    }
+    const res = await fetch(url, { cache: 'no-store' });
     if (res.status === 401) {
       navigate('/login', { replace: true });
       return;
@@ -66,7 +80,7 @@ export default function SiteDetailPage() {
       return new Set(defaults);
     });
     setLoading(false);
-  }, [navigate, range, siteId]);
+  }, [appliedCustomRange, navigate, range, siteId]);
 
   const loadHistory = useCallback(async () => {
     if (!siteId || chartSelectedIds.size === 0) {
@@ -74,19 +88,27 @@ export default function SiteDetailPage() {
       return;
     }
     const now = Date.now();
-    const rangeMs = range === '7d' ? 7 * 86400000 : range === '30d' ? 30 * 86400000 : 86400000;
-    const from = now - rangeMs;
-    const effectiveInterval = range === '30d' && interval === 'raw' ? '1h' : interval;
+    let from = now - 86400000;
+    let to = now;
+    if (range === 'custom' && appliedCustomRange) {
+      from = appliedCustomRange.from;
+      to = appliedCustomRange.to;
+    } else {
+      const rangeMs = range === '7d' ? 7 * 86400000 : range === '30d' ? 30 * 86400000 : 86400000;
+      from = now - rangeMs;
+    }
+    const spanDays = (to - from) / 86400000;
+    const effectiveInterval = spanDays > 14 && interval === 'raw' ? '1h' : interval;
     const ids = Array.from(chartSelectedIds).join(',');
     const res = await fetch(
-      `/api/sites/${siteId}/history?from=${from}&to=${now}&interval=${effectiveInterval}&sensorIds=${encodeURIComponent(ids)}`,
+      `/api/sites/${siteId}/history?from=${from}&to=${to}&interval=${effectiveInterval}&sensorIds=${encodeURIComponent(ids)}`,
       { cache: 'no-store' }
     );
     if (res.ok) {
       const data = await res.json();
       setHistorySeries(data.series || []);
     }
-  }, [chartSelectedIds, interval, range, siteId]);
+  }, [appliedCustomRange, chartSelectedIds, interval, range, siteId]);
 
   useEffect(() => {
     fetch('/api/auth/me', { cache: 'no-store' })
@@ -131,6 +153,35 @@ export default function SiteDetailPage() {
       else next.add(id);
       return next;
     });
+  }
+
+  function selectPresetRange(r: '24h' | '7d' | '30d') {
+    setCustomError('');
+    setRange(r);
+  }
+
+  function openCustomRange() {
+    setCustomError('');
+    if (!appliedCustomRange) {
+      const now = Date.now();
+      setCustomFrom(toLocalDateTimeInput(now - 24 * 3600000));
+      setCustomTo(toLocalDateTimeInput(now));
+      setAppliedCustomRange({ from: now - 24 * 3600000, to: now });
+    }
+    setRange('custom');
+  }
+
+  function applyCustomRange(e: React.FormEvent) {
+    e.preventDefault();
+    const fromMs = new Date(customFrom).getTime();
+    const toMs = new Date(customTo).getTime();
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || fromMs >= toMs) {
+      setCustomError('Start date/time must be earlier than End date/time.');
+      return;
+    }
+    setCustomError('');
+    setAppliedCustomRange({ from: fromMs, to: toMs });
+    setRange('custom');
   }
 
   if (loading || !user || !branding || !site) {
@@ -267,7 +318,7 @@ export default function SiteDetailPage() {
             {(['24h', '7d', '30d'] as const).map((r) => (
               <button
                 key={r}
-                onClick={() => setRange(r)}
+                onClick={() => selectPresetRange(r)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                   range === r ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
@@ -275,6 +326,16 @@ export default function SiteDetailPage() {
                 {r}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={openCustomRange}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                range === 'custom' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              Custom
+            </button>
             <select
               value={interval}
               onChange={(e) => setIntervalOpt(e.target.value as 'raw' | '5m' | '1h' | '1d')}
@@ -287,6 +348,39 @@ export default function SiteDetailPage() {
             </select>
           </div>
         </div>
+
+        {range === 'custom' && (
+          <form
+            onSubmit={applyCustomRange}
+            className="mb-4 p-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-end gap-3"
+          >
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">From (Local Time)</label>
+              <input
+                type="datetime-local"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">To (Local Time)</label>
+              <input
+                type="datetime-local"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700"
+            >
+              Apply Range
+            </button>
+            {customError && <p className="text-xs font-medium text-red-600">{customError}</p>}
+          </form>
+        )}
 
         <div className="flex flex-wrap gap-2 mb-4">
           {visibleSensors.map((s) => (
