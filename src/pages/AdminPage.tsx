@@ -3,10 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   Copy,
+  Download,
+  History,
   KeyRound,
   Palette,
   Play,
   Plus,
+  RefreshCw,
   Server,
   Trash2,
   Users,
@@ -42,19 +45,36 @@ interface AdminUser {
   role: 'admin' | 'technician' | 'client';
   client_id: string | null;
   is_active: boolean;
+  last_login_at?: number | null;
   site_access: Array<{ site_id: string; hidden_sensor_ids: string[] }>;
+}
+
+interface LoginAuditItem {
+  id: string;
+  user_id: string | null;
+  email: string;
+  full_name: string;
+  role: string;
+  event_type: 'login_success' | 'login_failed' | 'logout';
+  ip_address: string;
+  user_agent: string;
+  reason: string | null;
+  logged_at: number;
 }
 
 export default function AdminPage() {
   const navigate = useNavigate();
   const [user, setUser] = useState<AuthUserInfo | null>(null);
   const [branding, setBranding] = useState<BrandingInfo | null>(null);
-  const [tab, setTab] = useState<'sites' | 'users' | 'branding' | 'system'>('sites');
+  const [tab, setTab] = useState<'sites' | 'users' | 'logins' | 'branding' | 'system'>('sites');
   const [notice, setNotice] = useState('');
 
   const [clients, setClients] = useState<AdminClient[]>([]);
   const [sites, setSites] = useState<AdminSite[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [loginLogs, setLoginLogs] = useState<LoginAuditItem[]>([]);
+  const [logEventFilter, setLogEventFilter] = useState('');
+  const [logSearch, setLogSearch] = useState('');
   const [dbDriver, setDbDriver] = useState('php-mariadb');
 
   const [newSite, setNewSite] = useState({
@@ -132,6 +152,16 @@ export default function AdminPage() {
     }
   }, []);
 
+  const loadLoginLogs = useCallback(async () => {
+    const qs = new URLSearchParams();
+    if (logEventFilter) qs.set('event', logEventFilter);
+    if (logSearch.trim()) qs.set('search', logSearch.trim());
+    const res = await fetch(`/api/admin/login-logs?${qs.toString()}`, { cache: 'no-store' });
+    if (res.ok) {
+      setLoginLogs((await res.json()).logs || []);
+    }
+  }, [logEventFilter, logSearch]);
+
   useEffect(() => {
     fetch('/api/auth/me', { cache: 'no-store' })
       .then((r) => r.json())
@@ -145,6 +175,12 @@ export default function AdminPage() {
         }
       });
   }, [loadAll, navigate]);
+
+  useEffect(() => {
+    if (tab === 'logins') {
+      loadLoginLogs();
+    }
+  }, [loadLoginLogs, tab]);
 
   async function createSite(e: React.FormEvent) {
     e.preventDefault();
@@ -397,6 +433,7 @@ export default function AdminPage() {
         {[
           { id: 'sites', label: 'Sites & Sensors', icon: Building2 },
           { id: 'users', label: 'Clients & Users', icon: Users },
+          { id: 'logins', label: 'Login Log', icon: History },
           { id: 'branding', label: 'Company Branding', icon: Palette },
           { id: 'system', label: 'System & cPanel Cron', icon: Server },
         ].map((t) => {
@@ -746,6 +783,9 @@ export default function AdminPage() {
                       <p className="text-slate-500 capitalize">
                         Role: {u.role} · {u.role === 'client' ? `${u.site_access.length} site(s)` : 'All sites'}
                       </p>
+                      <p className="text-[11px] text-slate-400 tabular-nums">
+                        Last login: {u.last_login_at ? new Date(Number(u.last_login_at)).toLocaleString() : 'Never'}
+                      </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -766,6 +806,108 @@ export default function AdminPage() {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'logins' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={logEventFilter}
+                onChange={(e) => setLogEventFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">All Events</option>
+                <option value="login_success">Successful Logins</option>
+                <option value="login_failed">Failed Attempts</option>
+                <option value="logout">Logouts</option>
+              </select>
+              <input
+                type="text"
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+                placeholder="Search email, name, or IP..."
+                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg w-56"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={loadLoginLogs}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh
+              </button>
+              <a
+                href={`/api/admin/login-logs?format=csv${logEventFilter ? `&event=${encodeURIComponent(logEventFilter)}` : ''}${logSearch.trim() ? `&search=${encodeURIComponent(logSearch.trim())}` : ''}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800"
+              >
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </a>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
+                  <tr>
+                    <th className="px-4 py-3">Timestamp</th>
+                    <th className="px-4 py-3">User</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Event</th>
+                    <th className="px-4 py-3">IP Address</th>
+                    <th className="px-4 py-3">Browser / Device</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loginLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                        No login events recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    loginLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50/70">
+                        <td
+                          className="px-4 py-3 whitespace-nowrap text-slate-700 tabular-nums"
+                          title={new Date(Number(log.logged_at)).toISOString()}
+                        >
+                          {new Date(Number(log.logged_at)).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-slate-900">{log.full_name || '—'}</p>
+                          <p className="text-slate-500">{log.email}</p>
+                        </td>
+                        <td className="px-4 py-3 capitalize text-slate-600">{log.role || '—'}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded font-semibold text-[10px] uppercase ${
+                              log.event_type === 'login_success'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : log.event_type === 'login_failed'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {log.event_type.replace('_', ' ')}
+                          </span>
+                          {log.reason && <p className="text-[11px] text-red-600 mt-0.5">{log.reason}</p>}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">{log.ip_address}</td>
+                        <td className="px-4 py-3 text-slate-500 max-w-xs truncate" title={log.user_agent}>
+                          {log.user_agent || '—'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

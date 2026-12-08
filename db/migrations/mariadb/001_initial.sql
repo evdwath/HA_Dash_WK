@@ -189,3 +189,18 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
   last_notified_json TEXT NOT NULL,
   CONSTRAINT fk_notif_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS login_audit_logs (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  user_id VARCHAR(36) NULL,
+  email VARCHAR(190) NOT NULL,
+  full_name VARCHAR(160) NOT NULL DEFAULT '',
+  role VARCHAR(32) NOT NULL DEFAULT '',
+  event_type VARCHAR(32) NOT NULL,
+  ip_address VARCHAR(64) NOT NULL DEFAULT '',
+  user_agent VARCHAR(255) NOT NULL DEFAULT '',
+  reason VARCHAR(255) NULL,
+  logged_at BIGINT NOT NULL,
+  KEY idx_login_logs_time (logged_at),
+  KEY idx_login_logs_user_time (user_id, logged_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -22,3 +22,9 @@ Options -Indexes
   # SPA fallback for React Router routes (/login, /sites/..., /alarms, /reports, /admin)
   RewriteRule ^ index.html [L]
 </IfModule>
+
+<IfModule mod_headers.c>
+  <Files "index.html">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </Files>
+</IfModule>

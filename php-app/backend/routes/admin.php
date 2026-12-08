@@ -4,6 +4,66 @@ declare(strict_types=1);
 function handle_admin_routes(string $method, string $path): never {
     $admin = require_role(['admin']);
 
+    // Login Audit Logs
+    if ($path === '/api/admin/login-logs' && $method === 'GET') {
+        ensure_login_audit_table();
+        $eventFilter = (string)($_GET['event'] ?? '');
+        $search = trim((string)($_GET['search'] ?? ''));
+        $limit = min(1000, max(20, (int)($_GET['limit'] ?? 200)));
+        $format = (string)($_GET['format'] ?? 'json');
+
+        $conds = ['1 = 1'];
+        $params = [];
+        if (in_array($eventFilter, ['login_success', 'login_failed', 'logout'], true)) {
+            $conds[] = 'event_type = ?';
+            $params[] = $eventFilter;
+        }
+        if ($search !== '') {
+            $like = '%' . strtolower($search) . '%';
+            $conds[] = '(LOWER(email) LIKE ? OR LOWER(full_name) LIKE ? OR LOWER(ip_address) LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        $logs = db_query(
+            'SELECT id, user_id, email, full_name, role, event_type, ip_address, user_agent, reason, logged_at
+             FROM login_audit_logs
+             WHERE ' . implode(' AND ', $conds) . '
+             ORDER BY logged_at DESC
+             LIMIT ' . $limit,
+            $params
+        );
+
+        if ($format === 'csv') {
+            $fp = fopen('php://temp', 'r+');
+            fputcsv($fp, ['timestamp_utc', 'email', 'full_name', 'role', 'event_type', 'ip_address', 'reason', 'user_agent'], ',', '"', '');
+            foreach ($logs as $row) {
+                $utc = gmdate('Y-m-d H:i:s', (int)floor(((int)$row['logged_at']) / 1000));
+                fputcsv($fp, [
+                    $utc,
+                    $row['email'],
+                    $row['full_name'],
+                    $row['role'],
+                    $row['event_type'],
+                    $row['ip_address'],
+                    $row['reason'] ?? '',
+                    $row['user_agent'],
+                ], ',', '"', '');
+            }
+            rewind($fp);
+            $csv = stream_get_contents($fp);
+            fclose($fp);
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="login-audit-log-' . gmdate('Y-m-d') . '.csv"');
+            header('Cache-Control: no-store');
+            echo $csv === false ? '' : $csv;
+            exit;
+        }
+
+        json_response(['logs' => $logs]);
+    }
+
     // Branding
     if ($path === '/api/admin/branding') {
         if ($method === 'GET') {

@@ -70,6 +70,14 @@ function handle_auth_routes(string $method, string $path): never {
 
         $sess = create_session($userId);
         attach_session_cookie($sess['rawToken'], $sess['expiresAt']);
+        record_login_event([
+            'user_id' => $userId,
+            'email' => $email,
+            'full_name' => $fullName,
+            'role' => 'admin',
+            'event_type' => 'login_success',
+            'reason' => 'Initial admin setup',
+        ]);
 
         json_response([
             'ok' => true,
@@ -92,20 +100,44 @@ function handle_auth_routes(string $method, string $path): never {
             json_error('Valid email and password are required.', 400);
         }
 
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'local');
+        $ip = get_client_ip();
         $rateKey = $ip . ':' . $email;
         if (!check_login_rate_limit($rateKey)) {
+            record_login_event([
+                'user_id' => null,
+                'email' => $email,
+                'event_type' => 'login_failed',
+                'reason' => 'Rate limit exceeded',
+            ]);
             json_error('Too many login attempts. Please try again in 15 minutes.', 429);
         }
 
         $user = db_query_one('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1', [$email]);
         if ($user === null || !(int)$user['is_active'] || !verify_password($password, (string)$user['password_hash'])) {
+            $failReason = $user === null
+                ? 'Unknown email'
+                : (!(int)$user['is_active'] ? 'Account disabled' : 'Invalid password');
+            record_login_event([
+                'user_id' => $user['id'] ?? null,
+                'email' => $email,
+                'full_name' => $user['full_name'] ?? '',
+                'role' => $user['role'] ?? '',
+                'event_type' => 'login_failed',
+                'reason' => $failReason,
+            ]);
             json_error('Invalid email or password.', 401);
         }
 
         clear_login_rate_limit($rateKey);
         $sess = create_session((string)$user['id']);
         attach_session_cookie($sess['rawToken'], $sess['expiresAt']);
+        record_login_event([
+            'user_id' => (string)$user['id'],
+            'email' => (string)$user['email'],
+            'full_name' => (string)$user['full_name'],
+            'role' => (string)$user['role'],
+            'event_type' => 'login_success',
+        ]);
 
         json_response([
             'user' => [
@@ -119,6 +151,16 @@ function handle_auth_routes(string $method, string $path): never {
     }
 
     if ($path === '/api/auth/logout' && $method === 'POST') {
+        $curUser = wp_get_current_user();
+        if ($curUser !== null) {
+            record_login_event([
+                'user_id' => $curUser['id'],
+                'email' => $curUser['email'],
+                'full_name' => $curUser['full_name'],
+                'role' => $curUser['role'],
+                'event_type' => 'logout',
+            ]);
+        }
         $rawToken = (string)($_COOKIE[SESSION_COOKIE_NAME] ?? '');
         if ($rawToken !== '') {
             delete_session_by_token($rawToken);

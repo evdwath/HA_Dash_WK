@@ -187,3 +187,69 @@ function get_hidden_sensor_ids_for_user(array $user, string $siteId): array {
     }
     return array_values(array_filter($parsed, 'is_string'));
 }
+
+function ensure_login_audit_table(): void {
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+    try {
+        db_execute(
+            'CREATE TABLE IF NOT EXISTS login_audit_logs (
+              id VARCHAR(36) NOT NULL PRIMARY KEY,
+              user_id VARCHAR(36) NULL,
+              email VARCHAR(190) NOT NULL,
+              full_name VARCHAR(160) NOT NULL DEFAULT \'\',
+              role VARCHAR(32) NOT NULL DEFAULT \'\',
+              event_type VARCHAR(32) NOT NULL,
+              ip_address VARCHAR(64) NOT NULL DEFAULT \'\',
+              user_agent VARCHAR(255) NOT NULL DEFAULT \'\',
+              reason VARCHAR(255) NULL,
+              logged_at BIGINT NOT NULL,
+              KEY idx_login_logs_time (logged_at),
+              KEY idx_login_logs_user_time (user_id, logged_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+    } catch (Throwable $e) {
+        error_log('[ensure_login_audit_table] ' . $e->getMessage());
+    }
+}
+
+function get_client_ip(): string {
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) {
+        return substr(trim((string)$_SERVER['HTTP_CF_CONNECTING_IP']), 0, 64);
+    }
+    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $parts = explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']);
+        $first = trim($parts[0] ?? '');
+        if ($first !== '') {
+            return substr($first, 0, 64);
+        }
+    }
+    return substr((string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 0, 64);
+}
+
+function record_login_event(array $params): void {
+    try {
+        ensure_login_audit_table();
+        db_execute(
+            'INSERT INTO login_audit_logs (id, user_id, email, full_name, role, event_type, ip_address, user_agent, reason, logged_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                uuid_v4(),
+                $params['user_id'] ?? null,
+                substr((string)($params['email'] ?? ''), 0, 190),
+                substr((string)($params['full_name'] ?? ''), 0, 160),
+                substr((string)($params['role'] ?? ''), 0, 32),
+                (string)($params['event_type'] ?? 'login_success'),
+                get_client_ip(),
+                substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 250),
+                isset($params['reason']) && $params['reason'] !== '' ? substr((string)$params['reason'], 0, 250) : null,
+                now_ms(),
+            ]
+        );
+    } catch (Throwable $e) {
+        error_log('[record_login_event] ' . $e->getMessage());
+    }
+}
