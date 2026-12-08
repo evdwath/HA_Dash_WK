@@ -3,9 +3,10 @@ import type { SensorItem } from '@/types/dashboard';
 interface PlantSchematicProps {
   sensors: SensorItem[];
   hiddenSensorKeys: Set<string>;
+  embedded?: boolean;
 }
 
-export default function PlantSchematic({ sensors, hiddenSensorKeys }: PlantSchematicProps) {
+export default function PlantSchematic({ sensors, hiddenSensorKeys, embedded = false }: PlantSchematicProps) {
   const byKey = new Map<string, SensorItem>();
   for (const s of sensors) {
     if (!hiddenSensorKeys.has(s.sensor_key)) {
@@ -42,54 +43,22 @@ export default function PlantSchematic({ sensors, hiddenSensorKeys }: PlantSchem
     return '#0ea5e9';
   }
 
-  return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">Live Plant Flow Schematic</h2>
-          <p className="text-xs text-slate-500">Real-time topology reflecting your visible sensors</p>
-        </div>
-        <div className="flex items-center gap-3 text-xs">
-          {floodSensor && (
-            <span
-              className={`px-2.5 py-1 rounded-full font-semibold ${
-                floodActive
-                  ? 'bg-red-600 text-white animate-pulse'
-                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-              }`}
-            >
-              Flood Meter: {floodActive ? 'FLOOD DETECTED!' : 'Dry'}
-            </span>
-          )}
-          {sirenState && (
-            <span
-              className={`px-2.5 py-1 rounded-full font-semibold ${
-                sirenActive
-                  ? 'bg-red-600 text-white animate-pulse'
-                  : 'bg-slate-100 text-slate-600 border border-slate-200'
-              }`}
-            >
-              Siren: {sirenActive ? 'SOUNDING' : 'Standby'}
-            </span>
-          )}
-        </div>
-      </div>
+  const svgNode = (
+    <div className="w-full overflow-x-auto">
+      <svg viewBox="0 0 900 290" className={`w-full ${embedded ? '' : 'min-w-[680px]'} h-auto select-none`}>
+        {/* Background grid */}
+        <rect x="0" y="0" width="900" height="290" rx="10" fill="#f8fafc" />
 
-      <div className="w-full overflow-x-auto">
-        <svg viewBox="0 0 900 290" className="w-full min-w-[680px] h-auto select-none">
-          {/* Background grid */}
-          <rect x="0" y="0" width="900" height="290" rx="10" fill="#f8fafc" />
-
-          {/* Main Pipework */}
-          <path
-            d="M 40 135 L 175 135 M 310 135 L 365 135 M 480 135 L 545 135 M 655 135 L 860 135"
-            stroke={pumpRunning ? '#0284c7' : '#94a3b8'}
-            strokeWidth="8"
-            strokeLinecap="round"
-            fill="none"
-          />
-          {/* Branch between Tank 1 & Tank 2 */}
-          <path d="M 240 135 L 240 185 M 240 60 L 240 135" stroke="#94a3b8" strokeWidth="6" fill="none" />
+        {/* Continuous Main Pipework underneath nodes */}
+        <path
+          d="M 36 135 L 864 135"
+          stroke={pumpRunning ? '#0284c7' : '#94a3b8'}
+          strokeWidth="8"
+          strokeLinecap="round"
+          fill="none"
+        />
+        {/* Branch between Tank 1 & Tank 2 */}
+        <path d="M 239 134 L 239 154" stroke="#94a3b8" strokeWidth="6" fill="none" />
 
           {/* Supply Label */}
           <text x="16" y="96" className="fill-slate-500 text-[11px] font-medium">
@@ -122,21 +91,22 @@ export default function PlantSchematic({ sensors, hiddenSensorKeys }: PlantSchem
               <rect x="0" y="0" width="128" height="106" rx="8" fill="#ffffff" stroke="#475569" strokeWidth="2.5" />
               <rect
                 x="4"
-                y={102 - Math.max(4, (t1Pct / 100) * 96)}
+                y={102 - Math.max(4, (t1Pct / 100) * 74)}
                 width="120"
-                height={Math.max(4, (t1Pct / 100) * 96)}
+                height={Math.max(4, (t1Pct / 100) * 74)}
                 rx="4"
                 fill={tankFillColor(t1Pct, tank1)}
                 fillOpacity="0.82"
               />
-              <text x="64" y="22" textAnchor="middle" className="fill-slate-900 text-[11px] font-bold">
+              <line x1="2" y1="26" x2="126" y2="26" stroke="#e2e8f0" strokeWidth="1" />
+              <text x="64" y="18" textAnchor="middle" className="fill-slate-900 text-[11px] font-bold">
                 {tank1.label}
               </text>
-              <text x="64" y="58" textAnchor="middle" className="fill-slate-900 text-[20px] font-extrabold">
+              <text x="64" y="64" textAnchor="middle" className="fill-slate-900 text-[20px] font-extrabold">
                 {tank1.latest_num !== null ? `${t1Pct.toFixed(1)}%` : '--'}
               </text>
               {tank1.tank_capacity_l && tank1.latest_num !== null && (
-                <text x="64" y="78" textAnchor="middle" className="fill-slate-800 text-[10px] font-semibold">
+                <text x="64" y="84" textAnchor="middle" className="fill-slate-800 text-[10px] font-semibold">
                   {Math.round((t1Pct / 100) * tank1.tank_capacity_l).toLocaleString()} L
                 </text>
               )}
@@ -149,21 +119,22 @@ export default function PlantSchematic({ sensors, hiddenSensorKeys }: PlantSchem
               <rect x="0" y="0" width="128" height="106" rx="8" fill="#ffffff" stroke="#475569" strokeWidth="2.5" />
               <rect
                 x="4"
-                y={102 - Math.max(4, (t2Pct / 100) * 96)}
+                y={102 - Math.max(4, (t2Pct / 100) * 74)}
                 width="120"
-                height={Math.max(4, (t2Pct / 100) * 96)}
+                height={Math.max(4, (t2Pct / 100) * 74)}
                 rx="4"
                 fill={tankFillColor(t2Pct, tank2)}
                 fillOpacity="0.82"
               />
-              <text x="64" y="22" textAnchor="middle" className="fill-slate-900 text-[11px] font-bold">
+              <line x1="2" y1="26" x2="126" y2="26" stroke="#e2e8f0" strokeWidth="1" />
+              <text x="64" y="18" textAnchor="middle" className="fill-slate-900 text-[11px] font-bold">
                 {tank2.label}
               </text>
-              <text x="64" y="58" textAnchor="middle" className="fill-slate-900 text-[20px] font-extrabold">
+              <text x="64" y="64" textAnchor="middle" className="fill-slate-900 text-[20px] font-extrabold">
                 {tank2.latest_num !== null ? `${t2Pct.toFixed(1)}%` : '--'}
               </text>
               {tank2.tank_capacity_l && tank2.latest_num !== null && (
-                <text x="64" y="78" textAnchor="middle" className="fill-slate-800 text-[10px] font-semibold">
+                <text x="64" y="84" textAnchor="middle" className="fill-slate-800 text-[10px] font-semibold">
                   {Math.round((t2Pct / 100) * tank2.tank_capacity_l).toLocaleString()} L
                 </text>
               )}
@@ -292,7 +263,46 @@ export default function PlantSchematic({ sensors, hiddenSensorKeys }: PlantSchem
             TO BUILDING →
           </text>
         </svg>
+    </div>
+  );
+
+  if (embedded) {
+    return svgNode;
+  }
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Live Plant Flow Schematic</h2>
+          <p className="text-xs text-slate-500">Real-time topology reflecting your visible sensors</p>
+        </div>
+        <div className="flex items-center gap-3 text-xs">
+          {floodSensor && (
+            <span
+              className={`px-2.5 py-1 rounded-full font-semibold ${
+                floodActive
+                  ? 'bg-red-600 text-white animate-pulse'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              }`}
+            >
+              Flood Meter: {floodActive ? 'FLOOD DETECTED!' : 'Dry'}
+            </span>
+          )}
+          {sirenState && (
+            <span
+              className={`px-2.5 py-1 rounded-full font-semibold ${
+                sirenActive
+                  ? 'bg-red-600 text-white animate-pulse'
+                  : 'bg-slate-100 text-slate-600 border border-slate-200'
+              }`}
+            >
+              Siren: {sirenActive ? 'SOUNDING' : 'Standby'}
+            </span>
+          )}
+        </div>
       </div>
+      {svgNode}
     </div>
   );
 }

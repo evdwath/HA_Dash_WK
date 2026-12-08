@@ -61,6 +61,7 @@ export interface ViewPresetConfig {
   hiddenCategories: string[];
   hiddenSensorKeys: string[];
   hideSummaryStrip: boolean;
+  cardStyle?: 'schematic' | 'compact';
 }
 
 export interface ViewPreset {
