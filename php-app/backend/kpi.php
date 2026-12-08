@@ -73,21 +73,75 @@ function compute_site_kpis(string $siteId, array $sensors, int $from, int $to): 
         }
     }
 
-    $energyKwh = 0.0;
+    // Integrate real kWh from pump_power_w (reliable even if Tuya totalizer resets to 0 or scales 10x)
+    $integratedKwh = 0.0;
+    $powerSensor = $findByKey('pump_power_w');
+    if ($powerSensor !== null) {
+        if (($to - $from) <= (7 * 86400000)) {
+            $pRows = db_query(
+                'SELECT recorded_at, value_num FROM sensor_readings
+                 WHERE site_id = ? AND sensor_id = ? AND recorded_at >= ? AND recorded_at <= ? AND value_num IS NOT NULL
+                 ORDER BY recorded_at ASC',
+                [$siteId, $powerSensor['id'], $from, $to]
+            );
+            $prevTs = null;
+            $prevW = null;
+            foreach ($pRows as $pr) {
+                $curTs = (int)$pr['recorded_at'];
+                $curW = max(0.0, (float)$pr['value_num']);
+                if ($prevTs !== null && $prevW !== null) {
+                    $dtSec = ($curTs - $prevTs) / 1000.0;
+                    if ($dtSec > 0 && $dtSec <= 600.0) {
+                        $integratedKwh += ((($prevW + $curW) / 2.0) / 1000.0) * ($dtSec / 3600.0);
+                    }
+                }
+                $prevTs = $curTs;
+                $prevW = $curW;
+            }
+        } else {
+            $rRow = db_query_one(
+                'SELECT SUM((COALESCE(avg_val, 0) / 1000.0) * (active_seconds / 3600.0)) AS kwh_est
+                 FROM sensor_rollups_hourly
+                 WHERE site_id = ? AND sensor_id = ? AND bucket_ms >= ? AND bucket_ms <= ?',
+                [$siteId, $powerSensor['id'], (int)(floor($from / 3600000) * 3600000), $to]
+            );
+            $integratedKwh = max(0.0, (float)($rRow['kwh_est'] ?? 0.0));
+        }
+    }
+
+    // Sum positive monotonic steps from pump_energy_kwh (ignores 0-reset glitches and large jumps)
+    $meterDeltaKwh = 0.0;
     $energySensor = $findByKey('pump_energy_kwh');
     if ($energySensor !== null) {
-        $st = $statsMap[(string)$energySensor['id']] ?? null;
-        if ($st !== null && $st['min'] !== null && $st['max'] !== null) {
-            $energyKwh = round(max(0.0, $st['max'] - $st['min']), 2);
-        }
-    } else {
-        $powerSensor = $findByKey('pump_power_w');
-        if ($powerSensor !== null) {
-            $st = $statsMap[(string)$powerSensor['id']] ?? null;
-            if ($st !== null && $st['avg'] !== null) {
-                $energyKwh = round(($st['avg'] / 1000.0) * $pumpRuntimeHours, 2);
+        $eRows = db_query(
+            'SELECT value_num FROM sensor_readings
+             WHERE site_id = ? AND sensor_id = ? AND recorded_at >= ? AND recorded_at <= ? AND value_num IS NOT NULL
+             ORDER BY recorded_at ASC',
+            [$siteId, $energySensor['id'], $from, $to]
+        );
+        $prevE = null;
+        foreach ($eRows as $er) {
+            $curE = (float)$er['value_num'];
+            if ($curE <= 0.0) {
+                continue;
             }
+            if ($prevE !== null && $curE > $prevE) {
+                $step = $curE - $prevE;
+                if ($step <= 50.0) {
+                    $meterDeltaKwh += $step;
+                }
+            }
+            $prevE = $curE;
         }
+    }
+
+    if ($integratedKwh > 0.0) {
+        $meterConsistent = $meterDeltaKwh > 0.0
+            && $meterDeltaKwh >= ($integratedKwh * 0.25)
+            && $meterDeltaKwh <= max(2.0, $integratedKwh * 2.5);
+        $energyKwh = round($meterConsistent ? $meterDeltaKwh : $integratedKwh, 2);
+    } else {
+        $energyKwh = round($meterDeltaKwh, 2);
     }
 
     $waterPumpedM3 = null;
